@@ -157,6 +157,18 @@ The deployment workflow leverages a container-native approach. The final Docker 
 
 An AWS App Runner service is then configured to pull this image directly from the ECR repository. This setup utilizes an **IAM role** to securely grant App Runner the necessary permissions for access. The service is set for automatic deployments, meaning any new image pushed to ECR will trigger an update to the live application. Finally, the service is configured to expose port **`7860`** for the Gradio UI.
 
+## Release credentials (OIDC)
+
+The manual image publishing workflow (`.github/workflows/publish-image.yml`) authenticates to AWS via GitHub OIDC to run `aws s3 sync s3://readmission-artifacts/output ./output` (GHCR login continues to use `GITHUB_TOKEN`). Policy templates live in `infra/github-oidc/`.
+
+One-time setup steps:
+
+1. **Create the GitHub OIDC identity provider in IAM (if it does not already exist):** Use provider URL `https://token.actions.githubusercontent.com` and audience `sts.amazonaws.com`.
+2. **Create the IAM role with the two policies:** Attach `infra/github-oidc/trust-policy.json` as the trust policy (replacing `<AWS_ACCOUNT_ID>` with your 12-digit AWS account ID) and `infra/github-oidc/permissions-policy.json` as the permissions policy.
+3. **Add the role ARN as a repository variable:** In GitHub **Settings > Secrets and variables > Actions > Variables**, create `AWS_ROLE_ARN` set to the new role's ARN.
+4. **Merge and run the workflow manually from `main`:** Merge the branch to `main`, then trigger **Publish Readmission Image** (`workflow_dispatch`) on `main` (the trust policy only allows `refs/heads/main`).
+5. **Remove legacy static credentials after verification:** Only after the `main` workflow run succeeds, delete the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` repository secrets in GitHub and deactivate that IAM user's access key in AWS.
+
 ## Project Structure
 
 ```
