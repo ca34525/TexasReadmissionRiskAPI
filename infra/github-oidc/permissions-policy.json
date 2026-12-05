@@ -8,7 +8,7 @@
       "Resource": "arn:aws:s3:::readmission-artifacts",
       "Condition": {
         "StringLike": {
-          "s3:prefix": "output/*"
+          "s3:prefix": ["output", "output/*"]
         }
       }
     },
