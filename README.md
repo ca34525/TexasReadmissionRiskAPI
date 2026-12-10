@@ -159,21 +159,29 @@ An AWS App Runner service is then configured to pull this image directly from th
 
 ## Release credentials (OIDC)
 
-The manual image publishing workflow (`.github/workflows/publish-image.yml`) authenticates to AWS via GitHub OIDC to run `aws s3 sync s3://readmission-artifacts/output ./output` (GHCR login continues to use `GITHUB_TOKEN`). Policy templates live in `infra/github-oidc/`.
+The manual image publishing workflow (`.github/workflows/publish-image.yml`) authenticates to AWS with short-lived credentials via GitHub OIDC—no long-lived AWS keys are stored in GitHub. It assumes the IAM role configured in the `AWS_ROLE_ARN` repository variable to run `aws s3 sync s3://readmission-artifacts/output ./output`, while GHCR login uses `GITHUB_TOKEN`.
 
-One-time setup steps:
+Least-privilege IAM policy templates live in `infra/github-oidc/`:
+
+* `infra/github-oidc/trust-policy.json` restricts `sts:AssumeRoleWithWebIdentity` to `repo:ca34525/TexasReadmissionRiskAPI:ref:refs/heads/main`.
+* `infra/github-oidc/permissions-policy.json` grants read-only access scoped to `s3://readmission-artifacts/output/`—allowing `s3:ListBucket` for `"s3:prefix": ["output", "output/*"]` (so `aws s3 sync` can list with or without a trailing slash) and `s3:GetObject` on `output/*`.
+
+To reproduce this setup in AWS and GitHub:
 
 1. **Create the GitHub OIDC identity provider in IAM (if it does not already exist):** Use provider URL `https://token.actions.githubusercontent.com` and audience `sts.amazonaws.com`.
-2. **Create the IAM role with the two policies:** Attach `infra/github-oidc/trust-policy.json` as the trust policy (replacing `<AWS_ACCOUNT_ID>` with your 12-digit AWS account ID) and `infra/github-oidc/permissions-policy.json` as the permissions policy.
-3. **Add the role ARN as a repository variable:** In GitHub **Settings > Secrets and variables > Actions > Variables**, create `AWS_ROLE_ARN` set to the new role's ARN.
-4. **Merge and run the workflow manually from `main`:** Merge the branch to `main`, then trigger **Publish Readmission Image** (`workflow_dispatch`) on `main` (the trust policy only allows `refs/heads/main`).
-5. **Remove legacy static credentials after verification:** Only after the `main` workflow run succeeds, delete the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` repository secrets in GitHub and deactivate that IAM user's access key in AWS.
+2. **Create the IAM role with both policies:** Attach `infra/github-oidc/trust-policy.json` as the trust policy (replacing `<AWS_ACCOUNT_ID>` with your 12-digit AWS account ID) and `infra/github-oidc/permissions-policy.json` as the permissions policy.
+3. **Add the role ARN as a repository variable:** In GitHub **Settings > Secrets and variables > Actions > Variables**, create `AWS_ROLE_ARN` set to the role's ARN.
+4. **Run the workflow manually from `main`:** Trigger **Publish Readmission Image** (`workflow_dispatch`) on `main` (the trust policy only allows `refs/heads/main`).
 
 ## Project Structure
 
 ```
 ReadmissionRiskAPI/
 ├── data/
+├── infra/
+│   └── github-oidc/
+│       ├── permissions-policy.json
+│       └── trust-policy.json
 ├── models/
 ├── notebooks/
 ├── output/
